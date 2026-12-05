@@ -108,6 +108,23 @@ def test_error_falls_back_to_the_http_reason():
     return
 
 
+def test_non_json_success_body_is_an_error():
+    # MYT-782: a 200 carrying HTML (a proxy login page) must not read as an
+    # empty result.
+    client, session = _build_client()
+    page = "<html><body>proxy login</body></html>"
+    session.queue(method="GET", path="/droplets",
+                  response=FakeResponse(status_code=200, text=page))
+
+    with testbase.raises(DigitalOceanApiRequestError) as caught:
+        client.droplets.list()
+
+    assert caught.value.status == 200
+    assert caught.value.reason == "non-JSON success body"
+    assert caught.value.body == page
+    return
+
+
 # ----------------------------------------------------------------------
 # collection paths
 # ----------------------------------------------------------------------

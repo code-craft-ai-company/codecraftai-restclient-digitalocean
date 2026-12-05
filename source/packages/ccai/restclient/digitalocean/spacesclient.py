@@ -165,10 +165,20 @@ class SpacesClient:
         """
         url = "{}{}".format(self._endpoint, path)
 
-        headers = self._signer.sign(method=method, url=url, params=params,
-                                    body=body)
+        # The signer canonicalises a None-valued parameter as 'name=' while
+        # requests would drop it from the URL; send "" so the wire carries
+        # exactly what was signed, and hand the same dict to both.
+        wire_params: Dict[str, Any] = {}
+        if params is not None:
+            for key, value in params.items():
+                if value is None:
+                    value = ""
+                wire_params[key] = value
 
-        response = self._session.request(method, url, params=params or {},
+        headers = self._signer.sign(method=method, url=url,
+                                    params=wire_params, body=body)
+
+        response = self._session.request(method, url, params=wire_params,
                                          data=body, headers=headers,
                                          timeout=self._timeout_seconds)
 
