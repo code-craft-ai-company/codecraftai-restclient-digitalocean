@@ -124,6 +124,28 @@ def test_signed_headers_are_actually_sent():
     return
 
 
+def test_none_valued_param_is_sent_as_signed():
+    # MYT-774 (D14): the signer canonicalises a None-valued parameter as
+    # 'name='; the transport must send it as "" (not drop it) and receive the
+    # same parameters the signer saw.
+    client, session = _build_client()
+    signed = {}
+    original_sign = client._signer.sign
+
+    def recording_sign(**kwargs):
+        signed.update(kwargs.get("params") or {})
+        return original_sign(**kwargs)
+
+    client._signer.sign = recording_sign
+
+    client._request(method="GET", path="/bucket",
+                    params={"acl": None, "tagging": ""})
+
+    assert session.calls[0]["params"] == {"acl": "", "tagging": ""}
+    assert signed == session.calls[0]["params"]
+    return
+
+
 def test_each_bucket_gets_a_distinct_signature():
     client, session = _build_client()
 

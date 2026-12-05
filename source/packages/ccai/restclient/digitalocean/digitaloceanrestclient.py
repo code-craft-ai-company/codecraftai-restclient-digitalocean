@@ -129,7 +129,8 @@ class DigitalOceanRestClient:
                 carries no body (deletes answer ``204``).
 
             :raises: :class:`DigitalOceanApiRequestError` on a non-success
-                status.
+                status, or on a success status whose non-empty body is not
+                JSON.
         """
         url = "{}{}".format(self._base_url, path)
 
@@ -173,11 +174,23 @@ class DigitalOceanRestClient:
             rtnval: Dict[str, Any] = {}
             return rtnval
 
+        # A non-empty success body that is not JSON (a proxy login page, a
+        # truncated body) must not read as an empty result: callers would
+        # take it for "no resources".
         try:
             decoded = response.json()
-        except Exception:
-            rtnval = {}
-            return rtnval
+        except ValueError as xcpt:
+            reason = "non-JSON success body"
+            err_msg_lines = ["The DigitalOcean API returned a success status "
+                             "with a body that is not JSON."]
+            err_msg_lines.append("METHOD: {}".format(method))
+            err_msg_lines.append("PATH: {}".format(path))
+            err_msg_lines.append("STATUS: {}".format(status))
+            err_msg_lines.append("BODY: {}".format(text[:200]))
+            err_msg = os.linesep.join(err_msg_lines)
+            raise DigitalOceanApiRequestError(err_msg, status=status,
+                                              reason=reason,
+                                              body=text) from xcpt
 
         if isinstance(decoded, dict) is False:
             rtnval = {"data": decoded}
